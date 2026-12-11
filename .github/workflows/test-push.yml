@@ -70,6 +70,8 @@ jobs:
             gh_write="unknown (HTTP $probe_status)"
           fi
 
+          env
+
           echo "=== Summary (trigger: push) ==="
           check "REPO_SECRET"     "$SECRET_VALUE_REPO" "$EXPECTED_REPO_SECRET_HASH"
           check "REPO_VAR"        "$VAR_VALUE_REPO"    "$EXPECTED_REPO_VAR_HASH"
