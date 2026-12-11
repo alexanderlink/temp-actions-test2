@@ -37,12 +37,24 @@ jobs:
               [ "$actual" = "$expected" ] && echo "$name: PASS" || echo "$name: FAIL"
             fi
           }
-          response=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+          probe_ref="refs/heads/_token-write-probe"
+          probe_status=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}")
-          gh_push=$(echo "$response" | jq -r '.permissions.push // "null"')
-          gh_pull=$(echo "$response" | jq -r '.permissions.pull // "null"')
-          gh_admin=$(echo "$response" | jq -r '.permissions.admin // "null"')
+            "https://api.github.com/repos/${{ github.repository }}/git/refs" \
+            -d "{\"ref\":\"$probe_ref\",\"sha\":\"${{ github.sha }}\"}")
+          if [ "$probe_status" = "201" ]; then
+            gh_write="true"
+            curl -s -X DELETE \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/git/$probe_ref" > /dev/null
+          elif [ "$probe_status" = "403" ] || [ "$probe_status" = "404" ]; then
+            gh_write="false"
+          else
+            gh_write="unknown (HTTP $probe_status)"
+          fi
 
           echo "=== Summary (trigger: push) ==="
           check "REPO_SECRET"     "$SECRET_VALUE_REPO" "$EXPECTED_REPO_SECRET_HASH"
@@ -51,6 +63,4 @@ jobs:
           check "ORG_VAR"         "$VAR_VALUE_ORG"     "$EXPECTED_ORG_VAR_HASH"
           check "TEST_ENV_SECRET" "$SECRET_VALUE_ENV"  "$EXPECTED_ENV_SECRET_HASH"
           check "TEST_ENV_VAR"    "$VAR_VALUE_ENV"     "$EXPECTED_ENV_VAR_HASH"
-          echo "GITHUB_TOKEN push (write): $gh_push"
-          echo "GITHUB_TOKEN pull (read):  $gh_pull"
-          echo "GITHUB_TOKEN admin:        $gh_admin"
+          echo "GITHUB_TOKEN write: $gh_write"
