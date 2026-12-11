@@ -109,3 +109,37 @@ jobs:
           echo "  push (write):  $push"
           echo "  pull (read):   $pull"
           echo "  admin:         $admin"
+
+      - name: Summary
+        if: always()
+        env:
+          SECRET_VALUE_REPO:     ${{ secrets.REPO_SECRET }}
+          SECRET_VALUE_ORG:      ${{ secrets.ORG_SECRET }}
+          SECRET_VALUE_ENV:      ${{ secrets.TEST_ENV_SECRET }}
+          VAR_VALUE_REPO:        ${{ vars.REPO_VAR }}
+          VAR_VALUE_ORG:         ${{ vars.ORG_VAR }}
+          VAR_VALUE_ENV:         ${{ vars.TEST_ENV_VAR }}
+          GH_TOKEN:              ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          check() {
+            local name="$1" value="$2" expected="$3"
+            if [ -z "$value" ]; then
+              echo "$name: NOT AVAILABLE"
+            else
+              actual=$(echo -n "$value" | sha256sum | awk '{print $1}')
+              [ "$actual" = "$expected" ] && echo "$name: PASS" || echo "$name: FAIL"
+            fi
+          }
+          response=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}")
+          gh_push=$(echo "$response" | jq -r '.permissions.push // "null"')
+
+          echo "=== Summary (trigger: pull_request) ==="
+          check "REPO_SECRET"     "$SECRET_VALUE_REPO" "$EXPECTED_REPO_SECRET_HASH"
+          check "REPO_VAR"        "$VAR_VALUE_REPO"    "$EXPECTED_REPO_VAR_HASH"
+          check "ORG_SECRET"      "$SECRET_VALUE_ORG"  "$EXPECTED_ORG_SECRET_HASH"
+          check "ORG_VAR"         "$VAR_VALUE_ORG"     "$EXPECTED_ORG_VAR_HASH"
+          check "TEST_ENV_SECRET" "$SECRET_VALUE_ENV"  "$EXPECTED_ENV_SECRET_HASH"
+          check "TEST_ENV_VAR"    "$VAR_VALUE_ENV"     "$EXPECTED_ENV_VAR_HASH"
+          echo "GITHUB_TOKEN write: $gh_push"
