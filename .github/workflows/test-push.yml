@@ -17,21 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     environment: test-env
     steps:
-      - name: Check GITHUB_TOKEN permissions
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          response=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}")
-          push=$(echo "$response" | jq -r '.permissions.push // "null"')
-          pull=$(echo "$response" | jq -r '.permissions.pull // "null"')
-          admin=$(echo "$response" | jq -r '.permissions.admin // "null"')
-          echo "GITHUB_TOKEN permissions for trigger=push:"
-          echo "  push (write):  $push"
-          echo "  pull (read):   $pull"
-          echo "  admin:         $admin"
-
       - name: Summary
         if: always()
         env:
@@ -56,6 +41,8 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}")
           gh_push=$(echo "$response" | jq -r '.permissions.push // "null"')
+          gh_pull=$(echo "$response" | jq -r '.permissions.pull // "null"')
+          gh_admin=$(echo "$response" | jq -r '.permissions.admin // "null"')
 
           echo "=== Summary (trigger: push) ==="
           check "REPO_SECRET"     "$SECRET_VALUE_REPO" "$EXPECTED_REPO_SECRET_HASH"
@@ -64,4 +51,6 @@ jobs:
           check "ORG_VAR"         "$VAR_VALUE_ORG"     "$EXPECTED_ORG_VAR_HASH"
           check "TEST_ENV_SECRET" "$SECRET_VALUE_ENV"  "$EXPECTED_ENV_SECRET_HASH"
           check "TEST_ENV_VAR"    "$VAR_VALUE_ENV"     "$EXPECTED_ENV_VAR_HASH"
-          echo "GITHUB_TOKEN write: $gh_push"
+          echo "GITHUB_TOKEN push (write): $gh_push"
+          echo "GITHUB_TOKEN pull (read):  $gh_pull"
+          echo "GITHUB_TOKEN admin:        $gh_admin"
