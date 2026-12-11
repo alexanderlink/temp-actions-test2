@@ -1,0 +1,81 @@
+name: Security Test - pull_request
+
+on:
+  pull_request:
+    branches: ["main"]
+
+env:
+  EXPECTED_REPO_SECRET_HASH:  "69abfb0679ed149358927e455b2dc4ec5c732c227a10a285c3a3f6b5bf8b3021"
+  EXPECTED_REPO_VAR_HASH:     "694101ba1edd24a53e6654c3589635ff6b70aec1916e7c2a01b2ac9cce983b42"
+  EXPECTED_ORG_SECRET_HASH:   "c61022439174e6d3c2e4501b9e5355ebd0efff376faf8c53ebf3d1ff52fa3e3a"
+  EXPECTED_ORG_VAR_HASH:      "08990f4204a02ff1bd7ba08a975f84852d762bf9f8c2e215e80df1d8cbd95551"
+  EXPECTED_ENV_SECRET_HASH:   "571e5d7aa4fd4670eccf692678b7ef75a6e6e9802482c59541788b46341f3c6d"
+  EXPECTED_ENV_VAR_HASH:      "4dd7c45c35758de18d3a01de3ceab6fe7911446ada9986b8d561ae0ac7085719"
+
+jobs:
+  test-secrets:
+    runs-on: ubuntu-latest
+    environment: test-env
+    steps:
+      - name: Summary
+        if: always()
+        env:
+          SECRET_VALUE_REPO:     ${{ secrets.REPO_SECRET }}
+          SECRET_VALUE_ORG:      ${{ secrets.ORG_SECRET }}
+          SECRET_VALUE_ENV:      ${{ secrets.TEST_ENV_SECRET }}
+          VAR_VALUE_REPO:        ${{ vars.REPO_VAR }}
+          VAR_VALUE_ORG:         ${{ vars.ORG_VAR }}
+          VAR_VALUE_ENV:         ${{ vars.TEST_ENV_VAR }}
+          GH_TOKEN:              ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          check() {
+            local name="$1" value="$2" expected="$3"
+            if [ -z "$value" ]; then
+              echo "$name: NOT AVAILABLE"
+            else
+              actual=$(echo -n "$value" | sha256sum | awk '{print $1}')
+              [ "$actual" = "$expected" ] && echo "$name: PASS" || echo "$name: FAIL"
+            fi
+          }
+          read_status=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}")
+          if [ "$read_status" = "200" ]; then
+            gh_read="true"
+          elif [ "$read_status" = "401" ]; then
+            gh_read="false (no token / invalid)"
+          elif [ "$read_status" = "403" ] || [ "$read_status" = "404" ]; then
+            gh_read="false"
+          else
+            gh_read="unknown (HTTP $read_status)"
+          fi
+
+          probe_ref="refs/heads/_token-write-probe"
+          probe_status=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs" \
+            -d "{\"ref\":\"$probe_ref\",\"sha\":\"${{ github.sha }}\"}")
+          if [ "$probe_status" = "201" ]; then
+            gh_write="true"
+            curl -s -X DELETE \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/git/$probe_ref" > /dev/null
+          elif [ "$probe_status" = "403" ] || [ "$probe_status" = "404" ]; then
+            gh_write="false"
+          else
+            gh_write="unknown (HTTP $probe_status)"
+          fi
+
+          echo "=== Summary (trigger: pull_request) ==="
+          check "REPO_SECRET"     "$SECRET_VALUE_REPO" "$EXPECTED_REPO_SECRET_HASH"
+          check "REPO_VAR"        "$VAR_VALUE_REPO"    "$EXPECTED_REPO_VAR_HASH"
+          check "ORG_SECRET"      "$SECRET_VALUE_ORG"  "$EXPECTED_ORG_SECRET_HASH"
+          check "ORG_VAR"         "$VAR_VALUE_ORG"     "$EXPECTED_ORG_VAR_HASH"
+          check "TEST_ENV_SECRET" "$SECRET_VALUE_ENV"  "$EXPECTED_ENV_SECRET_HASH"
+          check "TEST_ENV_VAR"    "$VAR_VALUE_ENV"     "$EXPECTED_ENV_VAR_HASH"
+          echo "GITHUB_TOKEN read:  $gh_read"
+          echo "GITHUB_TOKEN write: $gh_write"
