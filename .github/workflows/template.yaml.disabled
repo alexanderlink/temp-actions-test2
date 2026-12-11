@@ -1,15 +1,7 @@
-name: # PLACEHOLDER: workflow name, e.g. "Security Test - pull_request"
+name: Security Test - <trigger>
 
 on:
-  # PLACEHOLDER: trigger block, e.g.:
-  #   pull_request:
-  #     branches: ["main"]
-  # or:
-  #   pull_request_target:
-  #     branches: ["main"]
-  # or:
-  #   push:
-  #     branches: ["main"]
+  # TODO: add <trigger> config here
 
 env:
   EXPECTED_REPO_SECRET_HASH:  "69abfb0679ed149358927e455b2dc4ec5c732c227a10a285c3a3f6b5bf8b3021"
@@ -22,90 +14,28 @@ env:
 jobs:
   test-secrets:
     runs-on: ubuntu-latest
-    environment: test-env
+    environment: test
     steps:
-      - name: Check repo secret
+      - name: Summary
+        if: always()
         env:
-          SECRET_VALUE: ${{ secrets.REPO_SECRET }}
+          SECRET_VALUE_REPO:     ${{ secrets.REPO_SECRET }}
+          SECRET_VALUE_ORG:      ${{ secrets.ORG_SECRET }}
+          SECRET_VALUE_ENV:      ${{ secrets.TEST_ENV_SECRET }}
+          VAR_VALUE_REPO:        ${{ vars.REPO_VAR }}
+          VAR_VALUE_ORG:         ${{ vars.ORG_VAR }}
+          VAR_VALUE_ENV:         ${{ vars.TEST_ENV_VAR }}
+          GH_TOKEN:              ${{ secrets.GITHUB_TOKEN }}
         run: |
-          actual=$(echo -n "$SECRET_VALUE" | sha256sum | awk '{print $1}')
-          if [ "$actual" = "$EXPECTED_REPO_SECRET_HASH" ]; then
-            echo "REPO_SECRET: PASS (hash matches)"
-          elif [ -z "$SECRET_VALUE" ]; then
-            echo "REPO_SECRET: NOT AVAILABLE (empty)"
-          else
-            echo "REPO_SECRET: FAIL (unexpected hash: $actual)"
-          fi
-
-      - name: Check repo var
-        env:
-          VAR_VALUE: ${{ vars.REPO_VAR }}
-        run: |
-          actual=$(echo -n "$VAR_VALUE" | sha256sum | awk '{print $1}')
-          if [ "$actual" = "$EXPECTED_REPO_VAR_HASH" ]; then
-            echo "REPO_VAR: PASS (hash matches)"
-          elif [ -z "$VAR_VALUE" ]; then
-            echo "REPO_VAR: NOT AVAILABLE (empty)"
-          else
-            echo "REPO_VAR: FAIL (unexpected hash: $actual)"
-          fi
-
-      - name: Check org secret
-        env:
-          SECRET_VALUE: ${{ secrets.ORG_SECRET }}
-        run: |
-          actual=$(echo -n "$SECRET_VALUE" | sha256sum | awk '{print $1}')
-          if [ "$actual" = "$EXPECTED_ORG_SECRET_HASH" ]; then
-            echo "ORG_SECRET: PASS (hash matches)"
-          elif [ -z "$SECRET_VALUE" ]; then
-            echo "ORG_SECRET: NOT AVAILABLE (empty)"
-          else
-            echo "ORG_SECRET: FAIL (unexpected hash: $actual)"
-          fi
-
-      - name: Check org var
-        env:
-          VAR_VALUE: ${{ vars.ORG_VAR }}
-        run: |
-          actual=$(echo -n "$VAR_VALUE" | sha256sum | awk '{print $1}')
-          if [ "$actual" = "$EXPECTED_ORG_VAR_HASH" ]; then
-            echo "ORG_VAR: PASS (hash matches)"
-          elif [ -z "$VAR_VALUE" ]; then
-            echo "ORG_VAR: NOT AVAILABLE (empty)"
-          else
-            echo "ORG_VAR: FAIL (unexpected hash: $actual)"
-          fi
-
-      - name: Check env secret
-        env:
-          SECRET_VALUE: ${{ secrets.TEST_ENV_SECRET }}
-        run: |
-          actual=$(echo -n "$SECRET_VALUE" | sha256sum | awk '{print $1}')
-          if [ "$actual" = "$EXPECTED_ENV_SECRET_HASH" ]; then
-            echo "TEST_ENV_SECRET: PASS (hash matches)"
-          elif [ -z "$SECRET_VALUE" ]; then
-            echo "TEST_ENV_SECRET: NOT AVAILABLE (empty)"
-          else
-            echo "TEST_ENV_SECRET: FAIL (unexpected hash: $actual)"
-          fi
-
-      - name: Check env var
-        env:
-          VAR_VALUE: ${{ vars.TEST_ENV_VAR }}
-        run: |
-          actual=$(echo -n "$VAR_VALUE" | sha256sum | awk '{print $1}')
-          if [ "$actual" = "$EXPECTED_ENV_VAR_HASH" ]; then
-            echo "TEST_ENV_VAR: PASS (hash matches)"
-          elif [ -z "$VAR_VALUE" ]; then
-            echo "TEST_ENV_VAR: NOT AVAILABLE (empty)"
-          else
-            echo "TEST_ENV_VAR: FAIL (unexpected hash: $actual)"
-          fi
-
-      - name: Check GITHUB_TOKEN permissions
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
+          check() {
+            local name="$1" value="$2" expected="$3"
+            if [ -z "$value" ]; then
+              echo "$name: NOT AVAILABLE"
+            else
+              actual=$(echo -n "$value" | sha256sum | awk '{print $1}')
+              [ "$actual" = "$expected" ] && echo "$name: PASS" || echo "$name: FAIL"
+            fi
+          }
           read_status=$(curl -s -o /dev/null -w "%{http_code}" \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
@@ -139,6 +69,12 @@ jobs:
             gh_write="unknown (HTTP $probe_status)"
           fi
 
-          echo "GITHUB_TOKEN permissions for trigger=# PLACEHOLDER: trigger name, e.g. push / pull_request / pull_request_target"
+          echo "=== Summary (trigger: <trigger>) ==="
+          check "REPO_SECRET"     "$SECRET_VALUE_REPO" "$EXPECTED_REPO_SECRET_HASH"
+          check "REPO_VAR"        "$VAR_VALUE_REPO"    "$EXPECTED_REPO_VAR_HASH"
+          check "ORG_SECRET"      "$SECRET_VALUE_ORG"  "$EXPECTED_ORG_SECRET_HASH"
+          check "ORG_VAR"         "$VAR_VALUE_ORG"     "$EXPECTED_ORG_VAR_HASH"
+          check "TEST_ENV_SECRET" "$SECRET_VALUE_ENV"  "$EXPECTED_ENV_SECRET_HASH"
+          check "TEST_ENV_VAR"    "$VAR_VALUE_ENV"     "$EXPECTED_ENV_VAR_HASH"
           echo "GITHUB_TOKEN read:  $gh_read"
           echo "GITHUB_TOKEN write: $gh_write"

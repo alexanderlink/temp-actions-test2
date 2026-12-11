@@ -15,7 +15,7 @@ env:
 jobs:
   test-secrets:
     runs-on: ubuntu-latest
-    environment: test-env
+    environment: test
     steps:
       - name: Summary
         if: always()
