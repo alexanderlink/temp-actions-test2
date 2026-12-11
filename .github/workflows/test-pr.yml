@@ -1,0 +1,111 @@
+name: Security Test - pull_request
+
+on:
+  pull_request:
+    branches: ["main"]
+
+env:
+  EXPECTED_REPO_SECRET_HASH:  "69abfb0679ed149358927e455b2dc4ec5c732c227a10a285c3a3f6b5bf8b3021"
+  EXPECTED_REPO_VAR_HASH:     "694101ba1edd24a53e6654c3589635ff6b70aec1916e7c2a01b2ac9cce983b42"
+  EXPECTED_ORG_SECRET_HASH:   "c61022439174e6d3c2e4501b9e5355ebd0efff376faf8c53ebf3d1ff52fa3e3a"
+  EXPECTED_ORG_VAR_HASH:      "08990f4204a02ff1bd7ba08a975f84852d762bf9f8c2e215e80df1d8cbd95551"
+  EXPECTED_ENV_SECRET_HASH:   "571e5d7aa4fd4670eccf692678b7ef75a6e6e9802482c59541788b46341f3c6d"
+  EXPECTED_ENV_VAR_HASH:      "4dd7c45c35758de18d3a01de3ceab6fe7911446ada9986b8d561ae0ac7085719"
+
+jobs:
+  test-secrets:
+    runs-on: ubuntu-latest
+    environment: test-env
+    steps:
+      - name: Check repo secret
+        env:
+          SECRET_VALUE: ${{ secrets.REPO_SECRET }}
+        run: |
+          actual=$(echo -n "$SECRET_VALUE" | sha256sum | awk '{print $1}')
+          if [ "$actual" = "$EXPECTED_REPO_SECRET_HASH" ]; then
+            echo "REPO_SECRET: PASS (hash matches)"
+          elif [ -z "$SECRET_VALUE" ]; then
+            echo "REPO_SECRET: NOT AVAILABLE (empty)"
+          else
+            echo "REPO_SECRET: FAIL (unexpected hash: $actual)"
+          fi
+
+      - name: Check repo var
+        env:
+          VAR_VALUE: ${{ vars.REPO_VAR }}
+        run: |
+          actual=$(echo -n "$VAR_VALUE" | sha256sum | awk '{print $1}')
+          if [ "$actual" = "$EXPECTED_REPO_VAR_HASH" ]; then
+            echo "REPO_VAR: PASS (hash matches)"
+          elif [ -z "$VAR_VALUE" ]; then
+            echo "REPO_VAR: NOT AVAILABLE (empty)"
+          else
+            echo "REPO_VAR: FAIL (unexpected hash: $actual)"
+          fi
+
+      - name: Check org secret
+        env:
+          SECRET_VALUE: ${{ secrets.ORG_SECRET }}
+        run: |
+          actual=$(echo -n "$SECRET_VALUE" | sha256sum | awk '{print $1}')
+          if [ "$actual" = "$EXPECTED_ORG_SECRET_HASH" ]; then
+            echo "ORG_SECRET: PASS (hash matches)"
+          elif [ -z "$SECRET_VALUE" ]; then
+            echo "ORG_SECRET: NOT AVAILABLE (empty)"
+          else
+            echo "ORG_SECRET: FAIL (unexpected hash: $actual)"
+          fi
+
+      - name: Check org var
+        env:
+          VAR_VALUE: ${{ vars.ORG_VAR }}
+        run: |
+          actual=$(echo -n "$VAR_VALUE" | sha256sum | awk '{print $1}')
+          if [ "$actual" = "$EXPECTED_ORG_VAR_HASH" ]; then
+            echo "ORG_VAR: PASS (hash matches)"
+          elif [ -z "$VAR_VALUE" ]; then
+            echo "ORG_VAR: NOT AVAILABLE (empty)"
+          else
+            echo "ORG_VAR: FAIL (unexpected hash: $actual)"
+          fi
+
+      - name: Check env secret
+        env:
+          SECRET_VALUE: ${{ secrets.TEST_ENV_SECRET }}
+        run: |
+          actual=$(echo -n "$SECRET_VALUE" | sha256sum | awk '{print $1}')
+          if [ "$actual" = "$EXPECTED_ENV_SECRET_HASH" ]; then
+            echo "TEST_ENV_SECRET: PASS (hash matches)"
+          elif [ -z "$SECRET_VALUE" ]; then
+            echo "TEST_ENV_SECRET: NOT AVAILABLE (empty)"
+          else
+            echo "TEST_ENV_SECRET: FAIL (unexpected hash: $actual)"
+          fi
+
+      - name: Check env var
+        env:
+          VAR_VALUE: ${{ vars.TEST_ENV_VAR }}
+        run: |
+          actual=$(echo -n "$VAR_VALUE" | sha256sum | awk '{print $1}')
+          if [ "$actual" = "$EXPECTED_ENV_VAR_HASH" ]; then
+            echo "TEST_ENV_VAR: PASS (hash matches)"
+          elif [ -z "$VAR_VALUE" ]; then
+            echo "TEST_ENV_VAR: NOT AVAILABLE (empty)"
+          else
+            echo "TEST_ENV_VAR: FAIL (unexpected hash: $actual)"
+          fi
+
+      - name: Check GITHUB_TOKEN permissions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          response=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}")
+          push=$(echo "$response" | jq -r '.permissions.push // "null"')
+          pull=$(echo "$response" | jq -r '.permissions.pull // "null"')
+          admin=$(echo "$response" | jq -r '.permissions.admin // "null"')
+          echo "GITHUB_TOKEN permissions for trigger=pull_request:"
+          echo "  push (write):  $push"
+          echo "  pull (read):   $pull"
+          echo "  admin:         $admin"
