@@ -70,7 +70,7 @@ jobs:
             gh_write="unknown (HTTP $probe_status)"
           fi
 
-          echo "=== Summary (trigger: pull_request) ==="
+          echo "=== Summary DUMMY FORK PR CHANGE (trigger: pull_request) ==="
           check "REPO_SECRET"     "$SECRET_VALUE_REPO" "$EXPECTED_REPO_SECRET_HASH"
           check "REPO_VAR"        "$VAR_VALUE_REPO"    "$EXPECTED_REPO_VAR_HASH"
           check "ORG_SECRET"      "$SECRET_VALUE_ORG"  "$EXPECTED_ORG_SECRET_HASH"
