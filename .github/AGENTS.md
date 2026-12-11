@@ -25,6 +25,7 @@ with `# PLACEHOLDER:` comments in the three places that differ across workflow f
    from the table above.
 3. Verify the only differences between the three `.yml` files are the three placeholder values.
 4. Commit template and all three workflow files together.
+5. **Do not push.** Leave pushing to the user.
 
 ## What must stay identical across all files
 

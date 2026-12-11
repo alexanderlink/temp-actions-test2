@@ -106,13 +106,39 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          response=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+          read_status=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}")
-          push=$(echo "$response" | jq -r '.permissions.push // "null"')
-          pull=$(echo "$response" | jq -r '.permissions.pull // "null"')
-          admin=$(echo "$response" | jq -r '.permissions.admin // "null"')
+          if [ "$read_status" = "200" ]; then
+            gh_read="true"
+          elif [ "$read_status" = "401" ]; then
+            gh_read="false (no token / invalid)"
+          elif [ "$read_status" = "403" ] || [ "$read_status" = "404" ]; then
+            gh_read="false"
+          else
+            gh_read="unknown (HTTP $read_status)"
+          fi
+
+          probe_ref="refs/heads/_token-write-probe"
+          probe_status=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs" \
+            -d "{\"ref\":\"$probe_ref\",\"sha\":\"${{ github.sha }}\"}")
+          if [ "$probe_status" = "201" ]; then
+            gh_write="true"
+            curl -s -X DELETE \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/git/$probe_ref" > /dev/null
+          elif [ "$probe_status" = "403" ] || [ "$probe_status" = "404" ]; then
+            gh_write="false"
+          else
+            gh_write="unknown (HTTP $probe_status)"
+          fi
+
           echo "GITHUB_TOKEN permissions for trigger=# PLACEHOLDER: trigger name, e.g. push / pull_request / pull_request_target"
-          echo "  push (write):  $push"
-          echo "  pull (read):   $pull"
-          echo "  admin:         $admin"
+          echo "GITHUB_TOKEN read:  $gh_read"
+          echo "GITHUB_TOKEN write: $gh_write"
